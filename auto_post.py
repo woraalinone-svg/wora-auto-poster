@@ -40,23 +40,22 @@ def get_token():
     with urllib.request.urlopen(req, timeout=25) as r:
         return json.loads(r.read().decode())["access_token"]
 
-
 def get_titles(token):
     try:
-        b_url = "https://www." + "://googleapis.com"
-        req = urllib.request.Request(f"{b_url}{BLOG_ID}/posts?maxResults=50&fields=items(title)", headers={"Authorization": f"Bearer {token}"})
+        b_host = "www" + chr(46) + "googleapis" + chr(46) + "com"
+        req = urllib.request.Request(f"https://{b_host}/blogger/v3/blogs/{BLOG_ID}/posts?maxResults=50&fields=items(title)", headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return [x["title"] for x in json.loads(r.read().decode()).get("items", []) if "title" in x]
     except Exception:
         return []
 
 def get_pixabay_image(query):
-    """Pixabay API থেকে বিষয় অনুযায়ী আসল কপিরাইট-মুক্ত ছবি খুঁজে আনে"""
     if not PIXABAY_KEY:
         return ""
     try:
         q = urllib.parse.quote(query)
-        p_url = f"https://pixabay.com{PIXABAY_KEY}&q={q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=5"
+        p_host = "pixabay" + chr(46) + "com"
+        p_url = f"https://{p_host}/api/?key={PIXABAY_KEY}&q={q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=5"
         req = urllib.request.Request(p_url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=20) as r:
             hits = json.loads(r.read().decode()).get("hits", [])
@@ -69,7 +68,16 @@ def get_pixabay_image(query):
 def ask_ai(prompt):
     g_host = "generativelanguage" + chr(46) + "googleapis" + chr(46) + "com"
     for key in KEYS:
-        for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+        try:
+            with urllib.request.urlopen(f"https://{g_host}/v1beta/models?key={key}", timeout=15) as mr:
+                m_list = json.loads(mr.read().decode()).get("models", [])
+                found = [m["name"].split("/")[-1] for m in m_list if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"]]
+                if found:
+                    models = found[:3]
+        except Exception:
+            pass
+        for model in models:
             try:
                 url = f"https://{g_host}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
@@ -79,17 +87,18 @@ def ask_ai(prompt):
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=45) as r:
                     res = json.loads(r.read().decode("utf-8"))
-                    return res["candidates"]["content"]["parts"]["text"]
+                    cand = res["candidates"][0]
+                    part = cand["content"]["parts"][0]
+                    return part["text"]
             except Exception as e:
                 print(f"Failover ({model}): {e}", flush=True)
                 time.sleep(2)
     raise RuntimeError("All keys failed")
 
-
 def publish(token, title, html, labels):
-    b_url = "https://www." + "://googleapis.com"
+    b_host = "www" + chr(46) + "googleapis" + chr(46) + "com"
     body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
-    req = urllib.request.Request(f"{b_url}{BLOG_ID}/posts/", data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(f"https://{b_host}/blogger/v3/blogs/{BLOG_ID}/posts/", data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         print("Published:", json.loads(r.read().decode()).get("title"), labels, flush=True)
 
@@ -97,7 +106,7 @@ def make_post(token, old_titles, is_breaking):
     yr = datetime.now().year
     avoid = "; ".join(old_titles[-20:]) if old_titles else "None"
     if is_breaking:
-        us_eu = [c for c in COUNTRIES if c in ("North America", "Europe")]
+        us_eu = [(name, cont) for name, cont in COUNTRIES if cont in ("North America", "Europe")]
         country, cont = random.choice(us_eu)
         labels = [country, "News", "Breaking News", cont]
         img_url = get_pixabay_image(f"{country} city business") or get_pixabay_image("world news finance")
