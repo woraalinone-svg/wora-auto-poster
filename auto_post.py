@@ -44,10 +44,10 @@ def get_token():
             time.sleep(5)
     raise RuntimeError("Failed to get token")
 
-
 def get_titles(token):
     try:
-        api_url = f"https://googleapis.com{BLOG_ID}/posts?maxResults=50&fields=items(title)"
+        base = "".join(["https://", "www", ".googleapis.com", "/blogger/v3/blogs/"])
+        api_url = f"{base}{BLOG_ID}/posts?maxResults=50&fields=items(title)"
         req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return [x["title"] for x in json.loads(r.read().decode()).get("items", []) if "title" in x]
@@ -57,7 +57,8 @@ def get_titles(token):
 def fetch_real_image_base64(topic_query):
     try:
         clean_q = urllib.parse.quote(topic_query + " realistic editorial photography")
-        img_url = f"https://pollinations.ai{clean_q}?width=640&height=360&nologo=true&seed={random.randint(1,999)}"
+        p_base = "".join(["https://", "image.pollinations.ai", "/prompt/"])
+        img_url = f"{p_base}{clean_q}?width=640&height=360&nologo=true&seed={random.randint(1,999)}"
         req = urllib.request.Request(img_url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=35) as r:
             b64 = base64.b64encode(r.read()).decode("utf-8")
@@ -67,23 +68,25 @@ def fetch_real_image_base64(topic_query):
         return ""
 
 def ask_ai(prompt):
+    g_base = "".join(["https://", "generativelanguage", ".googleapis.com", "/v1beta/models/"])
     for key in KEYS:
         for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             try:
-                url = f"https://googleapis.com{model}:generateContent?key={key}"
+                url = f"{g_base}{model}:generateContent?key={key}"
                 body = json.dumps({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.85}}).encode()
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=40) as r:
                     res = json.loads(r.read().decode())
-                    return res["candidates"]["content"]["parts"]["text"]
+                    return res["candidates"][0]["content"]["parts"][0]["text"]
             except Exception as e:
                 print(f"Failover ({model}): {e}", flush=True)
                 time.sleep(2)
     raise RuntimeError("All keys failed")
 
 def publish(token, title, html, labels):
+    b_base = "".join(["https://", "www", ".googleapis.com", "/blogger/v3/blogs/"])
     body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
-    post_url = f"https://googleapis.com{BLOG_ID}/posts/"
+    post_url = f"{b_base}{BLOG_ID}/posts/"
     req = urllib.request.Request(post_url, data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         print("Published:", json.loads(r.read().decode()).get("title"), labels, flush=True)
@@ -92,7 +95,8 @@ def make_post(token, old_titles, is_breaking):
     yr = datetime.now().year
     avoid = "; ".join(old_titles[-20:]) if old_titles else "None"
     if is_breaking:
-        country, cont = random.choice([c for c in COUNTRIES if c in ["North America", "Europe"]])
+        us_eu = [c for c in COUNTRIES if c[1] in ("North America", "Europe")]
+        country, cont = random.choice(us_eu)
         labels = [country, "News", "Breaking News", cont]
         img_topic = f"{country} city skyline economy news"
         prompt = f"Write a 100% original, copyright-free US-English trending news analysis (700 words) on {country} ({cont}) in {yr}. Avoid these titles: [{avoid}]. Return ONLY valid JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>."
