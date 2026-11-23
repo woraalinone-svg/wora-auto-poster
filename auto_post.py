@@ -68,21 +68,11 @@ def get_pixabay_image(query):
 def ask_ai(prompt):
     g_host = "generativelanguage" + chr(46) + "googleapis" + chr(46) + "com"
     for key in KEYS:
-        models = ["gemini-2.5-flash", "gemini-2.0-flash"]
-        try:
-            with urllib.request.urlopen(f"https://{g_host}/v1beta/models?key={key}", timeout=15) as mr:
-                m_list = json.loads(mr.read().decode()).get("models", [])
-                found = [m["name"].split("/")[-1] for m in m_list if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"]]
-                if found:
-                    models = found[:3]
-        except Exception:
-            pass
-        for model in models:
+        for model in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
             try:
                 url = f"https://{g_host}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.85}
+                    "contents": [{"parts": [{"text": prompt}]}]
                 }).encode("utf-8")
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=45) as r:
