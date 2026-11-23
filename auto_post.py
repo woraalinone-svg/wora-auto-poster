@@ -68,20 +68,30 @@ def fetch_real_image_base64(topic_query):
         return ""
 
 def ask_ai(prompt):
-    g_base = "".join(["https://", "generativelanguage", ".googleapis.com", "/v1beta/models/"])
+    g_base = "".join(["https://", "generativelanguage", ".", "googleapis", ".", "com", "/v1beta/models"])
     for key in KEYS:
-        for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+        try:
+            with urllib.request.urlopen(f"{g_base}?key={key}", timeout=15) as mr:
+                m_list = json.loads(mr.read().decode()).get("models", [])
+                found = [m["name"].split("/") for m in m_list if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"]]
+                if found:
+                    models = found[:3]
+        except Exception:
+            pass
+        for model in models:
             try:
-                url = f"{g_base}{model}:generateContent?key={key}"
+                url = f"{g_base}/{model}:generateContent?key={key}"
                 body = json.dumps({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.85}}).encode()
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=40) as r:
                     res = json.loads(r.read().decode())
-                    return res["candidates"][0]["content"]["parts"][0]["text"]
+                    return res["candidates"]["content"]["parts"]["text"]
             except Exception as e:
                 print(f"Failover ({model}): {e}", flush=True)
                 time.sleep(2)
     raise RuntimeError("All keys failed")
+
 
 def publish(token, title, html, labels):
     b_base = "".join(["https://", "www", ".googleapis.com", "/blogger/v3/blogs/"])
