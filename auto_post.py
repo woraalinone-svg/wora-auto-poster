@@ -41,14 +41,21 @@ IMAGES = {
 }
 
 def get_token():
-    data = urllib.parse.urlencode({"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET, "refresh_token": REFRESH_TOKEN, "grant_type": "refresh_token"}).encode()
-    req = urllib.request.Request("https://googleapis.com", data=data, method="POST")
+    token_url = "https://googleapis.com" + "/token"
+    data = urllib.parse.urlencode({
+        "client_id": CLIENT_ID,
+        "client_secret": CLIENT_SECRET,
+        "refresh_token": REFRESH_TOKEN,
+        "grant_type": "refresh_token"
+    }).encode()
+    req = urllib.request.Request(token_url, data=data, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode())["access_token"]
 
 def get_titles(token):
     try:
-        req = urllib.request.Request(f"https://googleapis.com{BLOG_ID}/posts?maxResults=50&fields=items(title)", headers={"Authorization": f"Bearer {token}"})
+        api_url = f"https://googleapis.com{BLOG_ID}/posts?maxResults=50&fields=items(title)"
+        req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=30) as r:
             return [x["title"] for x in json.loads(r.read().decode()).get("items", []) if "title" in x]
     except Exception:
@@ -59,10 +66,14 @@ def ask_ai(prompt):
         for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             try:
                 url = f"https://googleapis.com{model}:generateContent?key={key}"
-                body = json.dumps({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.85, "responseMimeType": "application/json"}}).encode()
+                body = json.dumps({
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.85, "responseMimeType": "application/json"}
+                }).encode()
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=60) as r:
-                    return json.loads(r.read().decode())["candidates"][0]["content"]["parts"][0]["text"]
+                    res = json.loads(r.read().decode())
+                    return res["candidates"][0]["content"]["parts"][0]["text"]
             except Exception as e:
                 print(f"Failover ({model}): {e}")
                 time.sleep(3)
@@ -70,7 +81,8 @@ def ask_ai(prompt):
 
 def publish(token, title, html, labels):
     body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
-    req = urllib.request.Request(f"https://googleapis.com{BLOG_ID}/posts/", data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
+    post_url = f"https://googleapis.com{BLOG_ID}/posts/"
+    req = urllib.request.Request(post_url, data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         print("Published:", json.loads(r.read().decode()).get("title"), labels)
 
