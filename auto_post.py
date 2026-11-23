@@ -34,9 +34,16 @@ def get_token():
         "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
         "refresh_token": REFRESH_TOKEN, "grant_type": "refresh_token"
     }).encode()
-    req = urllib.request.Request(url, data=data, method="POST")
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read().decode())["access_token"]
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, data=data, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as r:
+                return json.loads(r.read().decode())["access_token"]
+        except Exception as e:
+            print(f"Network retry {attempt+1}: {e}", flush=True)
+            time.sleep(5)
+    raise RuntimeError("Failed to get token after 3 attempts")
+
 
 def get_titles(token):
     try:
