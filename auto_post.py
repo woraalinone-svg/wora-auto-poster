@@ -29,15 +29,15 @@ ANGLES = {
 }
 
 IMAGES = {
-    "Visa Info": "https://pexels.com",
-    "Jobs": "https://pexels.com",
-    "Education": "https://pexels.com",
-    "News": "https://pexels.com",
-    "ICT": "https://pexels.com",
-    "Sports": "https://pexels.com",
-    "History": "https://pexels.com",
-    "Travel Guide": "https://pexels.com",
-    "Breaking News": "https://pexels.com"
+    "Visa Info": "https://wikimedia.org",
+    "Jobs": "https://wikimedia.org",
+    "Education": "https://wikimedia.org",
+    "News": "https://wikimedia.org",
+    "ICT": "https://wikimedia.org",
+    "Sports": "https://wikimedia.org",
+    "History": "https://wikimedia.org",
+    "Travel Guide": "https://wikimedia.org",
+    "Breaking News": "https://wikimedia.org"
 }
 
 def get_token():
