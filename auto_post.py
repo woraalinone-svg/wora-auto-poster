@@ -30,7 +30,8 @@ ANGLES = {
 }
 
 def get_token():
-    url = "https://oauth2." + "://googleapis.com"
+    d = "oauth2" + chr(46) + "googleapis" + chr(46) + "com"
+    url = "https://" + d + "/token"
     data = urllib.parse.urlencode({
         "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
         "refresh_token": REFRESH_TOKEN, "grant_type": "refresh_token"
@@ -38,6 +39,7 @@ def get_token():
     req = urllib.request.Request(url, data=data, method="POST")
     with urllib.request.urlopen(req, timeout=25) as r:
         return json.loads(r.read().decode())["access_token"]
+
 
 def get_titles(token):
     try:
