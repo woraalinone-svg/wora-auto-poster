@@ -87,8 +87,8 @@ def ask_ai(prompt):
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=45) as r:
                     res = json.loads(r.read().decode("utf-8"))
-                    cand = res["candidates"][0]
-                    part = cand["content"]["parts"][0]
+                    cand = next(iter(res["candidates"]))
+                    part = next(iter(cand["content"]["parts"]))
                     return part["text"]
             except Exception as e:
                 print(f"Failover ({model}): {e}", flush=True)
