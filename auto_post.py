@@ -29,7 +29,7 @@ ANGLES = {
 }
 
 def get_token():
-    url = "https://google.com"
+    url = "".join(["https://", "oauth2", ".googleapis.com", "/token"])
     data = urllib.parse.urlencode({
         "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
         "refresh_token": REFRESH_TOKEN, "grant_type": "refresh_token"
@@ -43,6 +43,7 @@ def get_token():
             print(f"Token retry {attempt+1}: {e}", flush=True)
             time.sleep(5)
     raise RuntimeError("Failed to get token")
+
 
 def get_titles(token):
     try:
