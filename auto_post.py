@@ -10,11 +10,7 @@ BLOG_ID = os.environ.get("BLOG_ID")
 CLIENT_ID = os.environ.get("CLIENT_ID")
 CLIENT_SECRET = os.environ.get("CLIENT_SECRET")
 REFRESH_TOKEN = os.environ.get("REFRESH_TOKEN")
-GEMINI_KEYS = [
-    os.environ.get("GEMINI_KEY_1"),
-    os.environ.get("GEMINI_KEY_2")
-]
-GEMINI_KEYS = [k for k in GEMINI_KEYS if k]
+GEMINI_KEYS = [k for k in [os.environ.get("GEMINI_KEY_1"), os.environ.get("GEMINI_KEY_2")] if k]
 
 HIGH_RPM_COUNTRIES = [
     {"name": "United States", "continent": "North America"},
@@ -37,7 +33,6 @@ HIGH_RPM_COUNTRIES = [
     {"name": "Saudi Arabia", "continent": "Asia"}
 ]
 
-# প্রতিটি ক্যাটাগরির ভেতরে ভিন্ন ভিন্ন ইউনিক সাব-টপিক যাতে কোনো পোস্ট একরকম না হয়
 CATEGORY_ANGLES = {
     "Visa Info": [
         "Skilled Worker Visa Requirements and Processing Time",
@@ -57,7 +52,7 @@ CATEGORY_ANGLES = {
         "Fully Funded Government and University Scholarships",
         "Top Tuition-Free or Low-Cost Public Universities",
         "Post-Study Work Permit Rules for International Students",
-        "Best STEM and Business Master's Programs",
+        "Best STEM and Business Master Programs",
         "Part-Time Work Rules and Living Costs for Students"
     ],
     "News": [
@@ -90,47 +85,15 @@ CATEGORY_ANGLES = {
 }
 
 CATEGORY_IMAGES = {
-    "Visa Info": [
-        "https://unsplash.com",
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "Jobs": [
-        "https://unsplash.com",
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "Education": [
-        "https://unsplash.com",
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "News": [
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "ICT": [
-        "https://unsplash.com",
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "Sports": [
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "History": [
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "Travel Guide": [
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ],
-    "Breaking News": [
-        "https://unsplash.com",
-        "https://unsplash.com",
-        "https://unsplash.com"
-    ]
+    "Visa Info": "https://unsplash.com",
+    "Jobs": "https://unsplash.com",
+    "Education": "https://unsplash.com",
+    "News": "https://unsplash.com",
+    "ICT": "https://unsplash.com",
+    "Sports": "https://unsplash.com",
+    "History": "https://unsplash.com",
+    "Travel Guide": "https://unsplash.com",
+    "Breaking News": "https://unsplash.com"
 }
 
 def get_blogger_access_token():
@@ -143,21 +106,17 @@ def get_blogger_access_token():
     }).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST")
     with urllib.request.urlopen(req, timeout=30) as resp:
-        res = json.loads(resp.read().decode("utf-8"))
-        return res["access_token"]
+        return json.loads(resp.read().decode("utf-8"))["access_token"]
 
 def get_recent_post_titles(access_token):
-    """ব্লগারের সর্বশেষ ৫০টি পোস্টের শিরোনাম সংগ্রহ করে যাতে ডুপ্লিকেট না হয়"""
     try:
         url = f"https://googleapis.com{BLOG_ID}/posts?maxResults=50&fields=items(title)"
-        headers = {"Authorization": f"Bearer {access_token}"}
-        req = urllib.request.Request(url, headers=headers, method="GET")
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"}, method="GET")
         with urllib.request.urlopen(req, timeout=30) as resp:
-            res = json.loads(resp.read().decode("utf-8"))
-            items = res.get("items", [])
+            items = json.loads(resp.read().decode("utf-8")).get("items", [])
             return [item["title"] for item in items if "title" in item]
     except Exception as e:
-        print(f"Warning fetching history: {e}")
+        print(f"History warning: {e}")
         return []
 
 def generate_article_with_failover(prompt):
@@ -168,16 +127,12 @@ def generate_article_with_failover(prompt):
                 url = f"https://googleapis.com{model}:generateContent?key={key}"
                 payload = json.dumps({
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {
-                        "temperature": 0.85,
-                        "responseMimeType": "application/json"
-                    }
+                    "generationConfig": {"temperature": 0.85, "responseMimeType": "application/json"}
                 }).encode("utf-8")
                 req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=60) as resp:
                     result = json.loads(resp.read().decode("utf-8"))
-                    text = result["candidates"][0]["content"]["parts"][0]["text"]
-                    return text
+                    return result["candidates"][0]["content"]["parts"][0]["text"]
             except Exception as e:
                 print(f"Failover triggered ({model}): {e}")
                 time.sleep(3)
@@ -192,24 +147,59 @@ def publish_to_blogger(access_token, title, html_content, labels):
         "content": html_content,
         "labels": labels
     }).encode("utf-8")
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json"
-    }
-    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    req = urllib.request.Request(url, data=payload, headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as resp:
         res = json.loads(resp.read().decode("utf-8"))
-        print(f"Successfully Published: {res.get('title')} | Labels: {labels}")
+        print(f"Published: {res.get('title')} | Labels: {labels}")
 
 def create_single_post(token, existing_titles, is_breaking=False):
-    current_year = datetime.now().year
-    avoid_list = "\n".join([f"- {t}" for t in existing_titles[-30:]]) if existing_titles else "None"
+    year = datetime.now().year
+    avoid = "; ".join(existing_titles[-25:]) if existing_titles else "None"
 
     if is_breaking:
         us_eu = [c for c in HIGH_RPM_COUNTRIES if c["continent"] in ["North America", "Europe"]]
-        country_obj = random.choice(us_eu)
-        country = country_obj["name"]
-        continent = country_obj["continent"]
+        c_obj = random.choice(us_eu)
+        country, continent = c_obj["name"], c_obj["continent"]
         labels = [country, "News", "Breaking News", continent]
-        img_url = random.choice(CATEGORY_IMAGES["Breaking News"])
-        prompt = f"""
+        img_url = CATEGORY_IMAGES["Breaking News"]
+        prompt = (
+            f"Write a 100% original, copyright-free, high-CPM US-English trending news analysis article (700 words) focused on {country} ({continent}) in {year}. "
+            f"Topic: A major trending economic, technology, policy, or labor market update impacting {country}. "
+            f"Do NOT repeat any of these published titles: [{avoid}]. "
+            "Return strictly a JSON object with keys 'title' and 'html_body'. Use clean HTML tags (<h2>, <h3>, <p>, <ul>, <li>, <strong>) inside html_body."
+        )
+    else:
+        c_obj = random.choice(HIGH_RPM_COUNTRIES)
+        country, continent = c_obj["name"], c_obj["continent"]
+        category = random.choice(list(CATEGORY_ANGLES.keys()))
+        angle = random.choice(CATEGORY_ANGLES[category])
+        labels = [country, category, continent]
+        img_url = CATEGORY_IMAGES.get(category, CATEGORY_IMAGES["News"])
+        prompt = (
+            f"Write a 100% original, copyright-free, comprehensive US-English guide (750 words) for {country} ({continent}) under category '{category}' in {year}. "
+            f"Specific Sub-Topic: {angle} in {country}. "
+            f"Do NOT repeat any of these published titles: [{avoid}]. "
+            "Return strictly a JSON object with keys 'title' and 'html_body'. Use clean HTML tags (<h2>, <h3>, <p>, <ul>, <li>, <strong>) inside html_body. Include an official portal disclaimer at the end."
+        )
+
+    raw = generate_article_with_failover(prompt).strip()
+    if raw.startswith("```json"):
+        raw = raw[7:]
+    if raw.startswith("```"):
+        raw = raw[3:]
+    if raw.endswith("```"):
+        raw = raw[:-3]
+
+    data = json.loads(raw.strip())
+    title = data["title"]
+    body = data["html_body"]
+
+    if any(title.lower().strip() == old.lower().strip() for old in existing_titles):
+        print(f"Skipped duplicate: {title}")
+        return
+
+    existing_titles.append(title)
+    final_html = f'<div style="margin-bottom:20px;text-align:center;"><img src="{img_url}" alt="{title}" style="width:100%;max-height:430px;object-fit:cover;border-radius:10px;"/></div>\n{body}'
+    publish_to_blogger(token, title, final_html, labels)
+
+if __name__ == "__main__":
