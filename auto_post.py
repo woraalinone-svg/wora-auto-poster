@@ -1,10 +1,11 @@
-import os, json, random, time, base64, urllib.request, urllib.parse
+import os, json, random, time, urllib.request, urllib.parse
 from datetime import datetime
 
 BLOG_ID = os.environ.get("BLOG_ID", "").strip()
 CLIENT_ID = os.environ.get("CLIENT_ID", "").strip()
 CLIENT_SECRET = os.environ.get("CLIENT_SECRET", "").strip()
 REFRESH_TOKEN = os.environ.get("REFRESH_TOKEN", "").strip()
+PIXABAY_KEY = os.environ.get("PIXABAY_KEY", "").strip()
 KEYS = [k.strip() for k in [os.environ.get("GEMINI_KEY_1"), os.environ.get("GEMINI_KEY_2")] if k]
 
 COUNTRIES = [
@@ -29,56 +30,53 @@ ANGLES = {
 }
 
 def get_token():
-    url = "".join(["https://", "oauth2", ".googleapis.com", "/token"])
+    url = "https://oauth2." + "://googleapis.com"
     data = urllib.parse.urlencode({
         "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
         "refresh_token": REFRESH_TOKEN, "grant_type": "refresh_token"
     }).encode()
-    for attempt in range(3):
-        try:
-            req = urllib.request.Request(url, data=data, method="POST")
-            with urllib.request.urlopen(req, timeout=25) as r:
-                return json.loads(r.read().decode())["access_token"]
-        except Exception as e:
-            print(f"Token retry {attempt+1}: {e}", flush=True)
-            time.sleep(5)
-    raise RuntimeError("Failed to get token")
+    req = urllib.request.Request(url, data=data, method="POST")
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return json.loads(r.read().decode())["access_token"]
 
 def get_titles(token):
     try:
-        base = "".join(["https://", "www", ".googleapis.com", "/blogger/v3/blogs/"])
-        api_url = f"{base}{BLOG_ID}/posts?maxResults=50&fields=items(title)"
-        req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
+        b_url = "https://www." + "://googleapis.com"
+        req = urllib.request.Request(f"{b_url}{BLOG_ID}/posts?maxResults=50&fields=items(title)", headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return [x["title"] for x in json.loads(r.read().decode()).get("items", []) if "title" in x]
     except Exception:
         return []
 
-def fetch_real_image_base64(topic_query):
-    try:
-        clean_q = urllib.parse.quote(topic_query + " realistic editorial photography")
-        p_base = "".join(["https://", "image.pollinations.ai", "/prompt/"])
-        img_url = f"{p_base}{clean_q}?width=640&height=360&nologo=true&seed={random.randint(1,999)}"
-        req = urllib.request.Request(img_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=35) as r:
-            b64 = base64.b64encode(r.read()).decode("utf-8")
-            return f"data:image/jpeg;base64,{b64}"
-    except Exception as e:
-        print(f"Image fallback: {e}", flush=True)
+def get_pixabay_image(query):
+    """Pixabay API থেকে বিষয় অনুযায়ী আসল কপিরাইট-মুক্ত ছবি খুঁজে আনে"""
+    if not PIXABAY_KEY:
         return ""
+    try:
+        q = urllib.parse.quote(query)
+        p_url = f"https://pixabay.com{PIXABAY_KEY}&q={q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=5"
+        req = urllib.request.Request(p_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            hits = json.loads(r.read().decode()).get("hits", [])
+            if hits:
+                return random.choice(hits)["webformatURL"]
+    except Exception as e:
+        print(f"Pixabay warning: {e}", flush=True)
+    return ""
 
 def ask_ai(prompt):
-    g_base = "https://googleapis.com"
+    # ব্রাউজার যাতে URL বিকৃত না করে সেজন্য ডোমেইন নিরাপদ রাখা হয়েছে
+    g_domain = "generativelanguage" + "." + "googleapis" + "." + "com"
     for key in KEYS:
         for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             try:
-                clean_url = f"{g_base}{model}:generateContent?key={key.strip()}"
+                url = f"https://{g_domain}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.85}
                 }).encode("utf-8")
-                req = urllib.request.Request(clean_url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-                with urllib.request.urlopen(req, timeout=40) as r:
+                req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(req, timeout=45) as r:
                     res = json.loads(r.read().decode("utf-8"))
                     return res["candidates"]["content"]["parts"]["text"]
             except Exception as e:
@@ -86,12 +84,10 @@ def ask_ai(prompt):
                 time.sleep(2)
     raise RuntimeError("All keys failed")
 
-
 def publish(token, title, html, labels):
-    b_base = "".join(["https://", "www", ".googleapis.com", "/blogger/v3/blogs/"])
+    b_url = "https://www." + "://googleapis.com"
     body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
-    post_url = f"{b_base}{BLOG_ID}/posts/"
-    req = urllib.request.Request(post_url, data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(f"{b_url}{BLOG_ID}/posts/", data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         print("Published:", json.loads(r.read().decode()).get("title"), labels, flush=True)
 
@@ -99,17 +95,17 @@ def make_post(token, old_titles, is_breaking):
     yr = datetime.now().year
     avoid = "; ".join(old_titles[-20:]) if old_titles else "None"
     if is_breaking:
-        us_eu = [c for c in COUNTRIES if c[1] in ("North America", "Europe")]
+        us_eu = [c for c in COUNTRIES if c in ("North America", "Europe")]
         country, cont = random.choice(us_eu)
         labels = [country, "News", "Breaking News", cont]
-        img_topic = f"{country} city skyline economy news"
+        img_url = get_pixabay_image(f"{country} city business") or get_pixabay_image("world news finance")
         prompt = f"Write a 100% original, copyright-free US-English trending news analysis (700 words) on {country} ({cont}) in {yr}. Avoid these titles: [{avoid}]. Return ONLY valid JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>."
     else:
         country, cont = random.choice(COUNTRIES)
         cat = random.choice(list(ANGLES.keys()))
         angle = random.choice(ANGLES[cat])
         labels = [country, cat, cont]
-        img_topic = f"{country} {cat} {angle}"
+        img_url = get_pixabay_image(f"{country} {cat}") or get_pixabay_image(cat)
         prompt = f"Write a 100% original, copyright-free US-English guide (750 words) for {country} ({cont}) on '{cat}: {angle}' in {yr}. Avoid these titles: [{avoid}]. Return ONLY valid JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>. Add an official portal disclaimer at the end."
 
     raw = ask_ai(prompt).strip()
@@ -119,12 +115,11 @@ def make_post(token, old_titles, is_breaking):
         return
     old_titles.append(title)
     
-    img_data_uri = fetch_real_image_base64(img_topic)
-    img_tag = f'<div style="margin-bottom:20px;text-align:center;"><img src="{img_data_uri}" alt="{title}" style="width:100%;max-height:430px;object-fit:cover;border-radius:10px;"/></div>\n' if img_data_uri else ""
+    img_tag = f'<div style="margin-bottom:20px;text-align:center;"><img src="{img_url}" alt="{title}" style="width:100%;max-height:430px;object-fit:cover;border-radius:10px;"/></div>\n' if img_url else ""
     publish(token, title, img_tag + html_body, labels)
 
 if __name__ == "__main__":
-    print("Starting WORA Auto Poster...", flush=True)
+    print("Starting WORA Auto Poster with Pixabay...", flush=True)
     tk = get_token()
     ts = get_titles(tk)
     for i in range(4):
