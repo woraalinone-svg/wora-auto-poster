@@ -41,20 +41,22 @@ IMAGES = {
 }
 
 def get_token():
-    token_url = "https://googleapis.com" + "/token"
+    host = "oauth2." + "googleapis." + "com"
+    url = "https://" + host + "/token"
     data = urllib.parse.urlencode({
         "client_id": CLIENT_ID,
         "client_secret": CLIENT_SECRET,
         "refresh_token": REFRESH_TOKEN,
         "grant_type": "refresh_token"
     }).encode()
-    req = urllib.request.Request(token_url, data=data, method="POST")
+    req = urllib.request.Request(url, data=data, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode())["access_token"]
 
 def get_titles(token):
     try:
-        api_url = f"https://googleapis.com{BLOG_ID}/posts?maxResults=50&fields=items(title)"
+        b_host = "www." + "googleapis." + "com"
+        api_url = f"https://{b_host}/blogger/v3/blogs/{BLOG_ID}/posts?maxResults=50&fields=items(title)"
         req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=30) as r:
             return [x["title"] for x in json.loads(r.read().decode()).get("items", []) if "title" in x]
@@ -62,10 +64,11 @@ def get_titles(token):
         return []
 
 def ask_ai(prompt):
+    g_host = "generativelanguage." + "googleapis." + "com"
     for key in KEYS:
         for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             try:
-                url = f"https://googleapis.com{model}:generateContent?key={key}"
+                url = f"https://{g_host}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.85, "responseMimeType": "application/json"}
@@ -80,8 +83,9 @@ def ask_ai(prompt):
     raise RuntimeError("All keys failed")
 
 def publish(token, title, html, labels):
+    b_host = "www." + "googleapis." + "com"
     body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
-    post_url = f"https://googleapis.com{BLOG_ID}/posts/"
+    post_url = f"https://{b_host}/blogger/v3/blogs/{BLOG_ID}/posts/"
     req = urllib.request.Request(post_url, data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         print("Published:", json.loads(r.read().decode()).get("title"), labels)
