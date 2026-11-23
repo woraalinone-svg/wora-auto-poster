@@ -37,16 +37,57 @@ HIGH_RPM_COUNTRIES = [
     {"name": "Saudi Arabia", "continent": "Asia"}
 ]
 
-CATEGORIES = [
-    "Visa Info",
-    "Jobs",
-    "Education",
-    "News",
-    "ICT",
-    "Sports",
-    "History",
-    "Travel Guide"
-]
+# প্রতিটি ক্যাটাগরির ভেতরে ভিন্ন ভিন্ন ইউনিক সাব-টপিক যাতে কোনো পোস্ট একরকম না হয়
+CATEGORY_ANGLES = {
+    "Visa Info": [
+        "Skilled Worker Visa Requirements and Processing Time",
+        "Digital Nomad and Remote Work Visa Complete Guide",
+        "Student Visa Financial Proof and Embassy Interview Tips",
+        "Permanent Residency Pathways and Points System",
+        "Tourist and Business Visa Document Checklist"
+    ],
+    "Jobs": [
+        "Highest Paying Tech and Healthcare Jobs for Foreigners",
+        "How to Get Sponsorship Jobs Without Local Experience",
+        "Average Salary, Tax Rates, and Labor Laws Overview",
+        "In-Demand Engineering and Skilled Trade Careers",
+        "Remote Work Opportunities and Hiring Trends"
+    ],
+    "Education": [
+        "Fully Funded Government and University Scholarships",
+        "Top Tuition-Free or Low-Cost Public Universities",
+        "Post-Study Work Permit Rules for International Students",
+        "Best STEM and Business Master's Programs",
+        "Part-Time Work Rules and Living Costs for Students"
+    ],
+    "News": [
+        "Major Economic Policy and Inflation Updates",
+        "New Immigration and Labor Market Reforms",
+        "Foreign Investment and Trade Growth Report",
+        "Infrastructure and Green Energy Developments"
+    ],
+    "ICT": [
+        "Artificial Intelligence Startups and Tech Hub Growth",
+        "Cybersecurity Laws and Digital Transformation Initiatives",
+        "Software Engineer Salaries and Tech Visa Programs",
+        "5G, Cloud Computing, and Semiconductor Investments"
+    ],
+    "Sports": [
+        "Upcoming Major International Tournaments and Stadiums",
+        "National League Growth and Sports Economy",
+        "Top Athletes and Olympic Preparation Updates"
+    ],
+    "History": [
+        "Turning Points in Modern Economic and Political History",
+        "UNESCO World Heritage Sites and Architectural Marvels",
+        "Cultural Evolution and Historical Trade Routes"
+    ],
+    "Travel Guide": [
+        "Best Hidden Destinations Beyond Tourist Crowds",
+        "Public Transport, Budget Planning, and Safety Tips",
+        "Local Etiquette, Currency, and Seasonal Travel Guide"
+    ]
+}
 
 CATEGORY_IMAGES = {
     "Visa Info": [
@@ -105,6 +146,20 @@ def get_blogger_access_token():
         res = json.loads(resp.read().decode("utf-8"))
         return res["access_token"]
 
+def get_recent_post_titles(access_token):
+    """ব্লগারের সর্বশেষ ৫০টি পোস্টের শিরোনাম সংগ্রহ করে যাতে ডুপ্লিকেট না হয়"""
+    try:
+        url = f"https://googleapis.com{BLOG_ID}/posts?maxResults=50&fields=items(title)"
+        headers = {"Authorization": f"Bearer {access_token}"}
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            items = res.get("items", [])
+            return [item["title"] for item in items if "title" in item]
+    except Exception as e:
+        print(f"Warning fetching history: {e}")
+        return []
+
 def generate_article_with_failover(prompt):
     models = ["gemini-2.5-flash", "gemini-2.0-flash"]
     for key in GEMINI_KEYS:
@@ -114,7 +169,7 @@ def generate_article_with_failover(prompt):
                 payload = json.dumps({
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {
-                        "temperature": 0.75,
+                        "temperature": 0.85,
                         "responseMimeType": "application/json"
                     }
                 }).encode("utf-8")
@@ -146,8 +201,10 @@ def publish_to_blogger(access_token, title, html_content, labels):
         res = json.loads(resp.read().decode("utf-8"))
         print(f"Successfully Published: {res.get('title')} | Labels: {labels}")
 
-def create_single_post(is_breaking=False):
+def create_single_post(token, existing_titles, is_breaking=False):
     current_year = datetime.now().year
+    avoid_list = "\n".join([f"- {t}" for t in existing_titles[-30:]]) if existing_titles else "None"
+
     if is_breaking:
         us_eu = [c for c in HIGH_RPM_COUNTRIES if c["continent"] in ["North America", "Europe"]]
         country_obj = random.choice(us_eu)
@@ -156,57 +213,3 @@ def create_single_post(is_breaking=False):
         labels = [country, "News", "Breaking News", continent]
         img_url = random.choice(CATEGORY_IMAGES["Breaking News"])
         prompt = f"""
-        You are a senior international journalist for WORA. Write a 100% original, copyright-free, engaging, high-CPM US-English trending news analysis article (700-800 words) focused on {country} ({continent}) in {current_year}.
-        Topic: A major trending economic, technology, policy, labor market, or global development impacting {country} right now.
-        Return strictly a valid JSON object with two keys: "title" and "html_body".
-        Rules for "html_body":
-        - Use clean HTML tags: <h2>, <h3>, <p>, <ul>, <li>, <strong>.
-        - Do NOT include <html>, <head>, <body>, or markdown backticks.
-        - Write completely original analysis in your own words to ensure zero plagiarism and full Google AdSense compliance.
-        """
-    else:
-        country_obj = random.choice(HIGH_RPM_COUNTRIES)
-        country = country_obj["name"]
-        continent = country_obj["continent"]
-        category = random.choice(CATEGORIES)
-        labels = [country, category, continent]
-        img_url = random.choice(CATEGORY_IMAGES.get(category, CATEGORY_IMAGES["News"]))
-        prompt = f"""
-        You are an expert global advisor for WORA. Write a 100% original, copyright-free, comprehensive US-English guide (750-850 words) specifically for {country} ({continent}) under the category "{category}" for {current_year}.
-        Focus on high-RPM informational topics relevant to {country} (such as official visa requirements, high-demand career sectors, university scholarships, digital economy, or travel regulations).
-        Return strictly a valid JSON object with two keys: "title" and "html_body".
-        Rules for "html_body":
-        - Use clean HTML tags: <h2>, <h3>, <p>, <ul>, <li>, <strong>.
-        - Do NOT include <html>, <head>, <body>, or markdown backticks.
-        - Include a brief informational disclaimer note at the end advising readers to check official {country} government portals.
-        - Ensure 100% unique, plagiarism-free, AdSense-safe content.
-        """
-
-    raw_response = generate_article_with_failover(prompt)
-    cleaned = raw_response.strip()
-    if cleaned.startswith("```json"):
-        cleaned = cleaned[7:]
-    if cleaned.startswith("```"):
-        cleaned = cleaned[3:]
-    if cleaned.endswith("```"):
-        cleaned = cleaned[:-3]
-
-    article_data = json.loads(cleaned.strip())
-    title = article_data["title"]
-    body = article_data["html_body"]
-
-    final_html = (
-        f'<div style="margin-bottom:20px;text-align:center;">'
-        f'<img src="{img_url}" alt="{title}" style="width:100%;max-height:430px;object-fit:cover;border-radius:10px;"/>'
-        f'</div>\n{body}'
-    )
-    token = get_blogger_access_token()
-    publish_to_blogger(token, title, final_html, labels)
-
-if __name__ == "__main__":
-    for i in range(4):
-        try:
-            breaking_flag = (i == 0)
-            create_single_post(is_breaking=breaking_flag)
-            time.sleep(15)
-        except Exception as err:
