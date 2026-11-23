@@ -67,12 +67,11 @@ def get_pixabay_image(query):
     return ""
 
 def ask_ai(prompt):
-    # ব্রাউজার যাতে URL বিকৃত না করে সেজন্য ডোমেইন নিরাপদ রাখা হয়েছে
-    g_domain = "generativelanguage" + "." + "googleapis" + "." + "com"
+    g_host = "generativelanguage" + chr(46) + "googleapis" + chr(46) + "com"
     for key in KEYS:
         for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             try:
-                url = f"https://{g_domain}/v1beta/models/{model}:generateContent?key={key}"
+                url = f"https://{g_host}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.85}
@@ -85,6 +84,7 @@ def ask_ai(prompt):
                 print(f"Failover ({model}): {e}", flush=True)
                 time.sleep(2)
     raise RuntimeError("All keys failed")
+
 
 def publish(token, title, html, labels):
     b_url = "https://www." + "://googleapis.com"
