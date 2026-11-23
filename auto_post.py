@@ -5,7 +5,7 @@ BLOG_ID = os.environ.get("BLOG_ID")
 CLIENT_ID = os.environ.get("CLIENT_ID")
 CLIENT_SECRET = os.environ.get("CLIENT_SECRET")
 REFRESH_TOKEN = os.environ.get("REFRESH_TOKEN")
-KEYS = [k for k in [os.environ.get("GEMINI_KEY_1"), os.environ.get("GEMINI_KEY_2")] if k]
+KEYS = [k.strip() for k in [os.environ.get("GEMINI_KEY_1"), os.environ.get("GEMINI_KEY_2")] if k]
 
 COUNTRIES = [
     ("United States", "North America"), ("Canada", "North America"),
@@ -44,9 +44,9 @@ def get_token():
     host = "oauth2." + "googleapis." + "com"
     url = "https://" + host + "/token"
     data = urllib.parse.urlencode({
-        "client_id": CLIENT_ID,
-        "client_secret": CLIENT_SECRET,
-        "refresh_token": REFRESH_TOKEN,
+        "client_id": CLIENT_ID.strip(),
+        "client_secret": CLIENT_SECRET.strip(),
+        "refresh_token": REFRESH_TOKEN.strip(),
         "grant_type": "refresh_token"
     }).encode()
     req = urllib.request.Request(url, data=data, method="POST")
@@ -56,22 +56,37 @@ def get_token():
 def get_titles(token):
     try:
         b_host = "www." + "googleapis." + "com"
-        api_url = f"https://{b_host}/blogger/v3/blogs/{BLOG_ID}/posts?maxResults=50&fields=items(title)"
+        api_url = f"https://{b_host}/blogger/v3/blogs/{BLOG_ID.strip()}/posts?maxResults=50&fields=items(title)"
         req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=30) as r:
             return [x["title"] for x in json.loads(r.read().decode()).get("items", []) if "title" in x]
     except Exception:
         return []
 
+def get_available_models(key):
+    """API Key-এর জন্য সক্রিয় মডেলগুলো অটোমেটিক খুঁজে বের করে"""
+    g_host = "generativelanguage." + "googleapis." + "com"
+    try:
+        req = urllib.request.Request(f"https://{g_host}/v1beta/models?key={key}")
+        with urllib.request.urlopen(req, timeout=20) as r:
+            models = json.loads(r.read().decode()).get("models", [])
+            valid = [m["name"].replace("models/", "") for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"]]
+            if valid:
+                return valid
+    except Exception:
+        pass
+    return ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
+
 def ask_ai(prompt):
     g_host = "generativelanguage." + "googleapis." + "com"
     for key in KEYS:
-        for model in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        models = get_available_models(key)
+        for model in models:
             try:
                 url = f"https://{g_host}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.85, "responseMimeType": "application/json"}
+                    "generationConfig": {"temperature": 0.85}
                 }).encode()
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=60) as r:
@@ -79,13 +94,13 @@ def ask_ai(prompt):
                     return res["candidates"][0]["content"]["parts"][0]["text"]
             except Exception as e:
                 print(f"Failover ({model}): {e}")
-                time.sleep(3)
+                time.sleep(2)
     raise RuntimeError("All keys failed")
 
 def publish(token, title, html, labels):
     b_host = "www." + "googleapis." + "com"
-    body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
-    post_url = f"https://{b_host}/blogger/v3/blogs/{BLOG_ID}/posts/"
+    body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID.strip()}, "title": title, "content": html, "labels": labels}).encode()
+    post_url = f"https://{b_host}/blogger/v3/blogs/{BLOG_ID.strip()}/posts/"
     req = urllib.request.Request(post_url, data=body, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         print("Published:", json.loads(r.read().decode()).get("title"), labels)
@@ -97,17 +112,19 @@ def make_post(token, old_titles, is_breaking):
         country, cont = random.choice([c for c in COUNTRIES if c[1] in ["North America", "Europe"]])
         labels = [country, "News", "Breaking News", cont]
         img = IMAGES["Breaking News"]
-        prompt = f"Write a 100% original, copyright-free US-English trending news analysis (700 words) on {country} ({cont}) in {yr}. Avoid these titles: [{avoid}]. Return JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>."
+        prompt = f"Write a 100% original, copyright-free US-English trending news analysis (700 words) on {country} ({cont}) in {yr}. Avoid these titles: [{avoid}]. Return ONLY valid JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>."
     else:
         country, cont = random.choice(COUNTRIES)
         cat = random.choice(list(ANGLES.keys()))
         angle = random.choice(ANGLES[cat])
         labels = [country, cat, cont]
         img = IMAGES[cat]
-        prompt = f"Write a 100% original, copyright-free US-English guide (750 words) for {country} ({cont}) on '{cat}: {angle}' in {yr}. Avoid these titles: [{avoid}]. Return JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>. Add an official portal disclaimer at the end."
+        prompt = f"Write a 100% original, copyright-free US-English guide (750 words) for {country} ({cont}) on '{cat}: {angle}' in {yr}. Avoid these titles: [{avoid}]. Return ONLY valid JSON with keys 'title' and 'html_body' using <h2>, <p>, <ul>, <li>, <strong>. Add an official portal disclaimer at the end."
 
-    raw = ask_ai(prompt).strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-    data = json.loads(raw)
+    raw = ask_ai(prompt).strip()
+    start = raw.find("{")
+    end = raw.rfind("}") + 1
+    data = json.loads(raw[start:end])
     title, html_body = data["title"], data["html_body"]
     if any(title.lower() == t.lower() for t in old_titles):
         return
