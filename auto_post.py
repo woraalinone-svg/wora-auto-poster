@@ -68,7 +68,20 @@ def get_pixabay_image(query):
 def ask_ai(prompt):
     g_host = "generativelanguage" + chr(46) + "googleapis" + chr(46) + "com"
     for key in KEYS:
-        for model in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+        models = []
+        try:
+            with urllib.request.urlopen(f"https://{g_host}/v1beta/models?key={key}", timeout=15) as mr:
+                m_list = json.loads(mr.read().decode()).get("models", [])
+                for m in m_list:
+                    m_name = m.get("name", "").split("/")[-1]
+                    methods = m.get("supportedGenerationMethods", [])
+                    if "generateContent" in methods and "flash" in m_name and "image" not in m_name and "audio" not in m_name:
+                        models.append(m_name)
+        except Exception as e:
+            print(f"Model list warning: {e}", flush=True)
+        if not models:
+            models = ["gemini-3-flash-preview", "gemini-2.5-flash"]
+        for model in models:
             try:
                 url = f"https://{g_host}/v1beta/models/{model}:generateContent?key={key}"
                 body = json.dumps({
@@ -84,6 +97,7 @@ def ask_ai(prompt):
                 print(f"Failover ({model}): {e}", flush=True)
                 time.sleep(2)
     raise RuntimeError("All keys failed")
+
 
 def publish(token, title, html, labels):
     b_host = "www" + chr(46) + "googleapis" + chr(46) + "com"
