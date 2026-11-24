@@ -98,7 +98,6 @@ def ask_ai(prompt):
                 time.sleep(2)
     raise RuntimeError("All keys failed")
 
-
 def publish(token, title, html, labels):
     b_host = "www" + chr(46) + "googleapis" + chr(46) + "com"
     body = json.dumps({"kind": "blogger#post", "blog": {"id": BLOG_ID}, "title": title, "content": html, "labels": labels}).encode()
@@ -134,12 +133,14 @@ def make_post(token, old_titles, is_breaking):
     publish(token, title, img_tag + html_body, labels)
 
 if __name__ == "__main__":
-    print("Starting WORA Auto Poster with Pixabay...", flush=True)
+    batch_count = random.randint(1, 4)
+    print(f"Starting WORA Auto Poster | Batch target: {batch_count} posts", flush=True)
     tk = get_token()
     ts = get_titles(tk)
-    for i in range(4):
+    for i in range(batch_count):
         try:
-            make_post(tk, ts, i == 0)
-            time.sleep(5)
+            is_brk = (i == 0) if batch_count > 1 else (random.random() < 0.4)
+            make_post(tk, ts, is_brk)
+            time.sleep(random.randint(6, 15))
         except Exception as e:
             print(f"Error post {i+1}: {e}", flush=True)
