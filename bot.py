@@ -6,6 +6,7 @@ import time
 import html
 import random
 import hashlib
+import subprocess
 from datetime import datetime, timezone
 
 import feedparser
@@ -24,6 +25,10 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 GEMINI_API_KEY_2 = os.environ.get("GEMINI_API_KEY_2")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
+
+PIXABAY_KEY = os.environ.get("PIXABAY_KEY")
+REPO = os.environ.get("GITHUB_REPOSITORY")      # GitHub নিজে দেয়
+BRANCH = os.environ.get("GITHUB_REF_NAME") or "main"
 
 # "live" না দিলে সব পোস্ট ড্রাফট হবে
 PUBLISH_MODE = os.environ.get("PUBLISH_MODE") or "draft"
@@ -45,7 +50,7 @@ ALIASES = {
 RSS_FEEDS = [
     {"url": "https://feeds.bbci.co.uk/news/world/rss.xml", "topic": "Latest News"},
     {"url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", "topic": "Economy"},
-    {"url": "https://schengenvisainfo.com/news/feed/", "topic": "Visa Guide"},
+    {"url": "https://www.theguardian.com/uk/immigration/rss", "topic": "Visa Guide"},
     {"url": "https://thepienews.com/feed/", "topic": "Education"},
     {"url": "https://www.theguardian.com/travel/travel/rss", "topic": "Travel"},
     {"url": "https://www.theguardian.com/money/work-and-careers/rss", "topic": "Jobs & Work"},
@@ -222,6 +227,58 @@ SOURCE text:
     return None
 
 
+# ================= ছবি (Pixabay) =================
+PHOTO_WORDS = {"Visa Guide": "passport", "Jobs & Work": "office work", "Education": "university",
+               "Travel": "landmark", "Economy": "finance", "Latest News": "city"}
+
+
+def git(*args):
+    subprocess.run(["git", *args], check=True, timeout=60)
+
+
+def save_to_repo(data, path):
+    """ছবি রিপোতে রেখে পাবলিক লিংক দেয় (Pixabay-র লিংক সরাসরি বসানো নিষেধ)"""
+    os.makedirs("images", exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    git("add", path)
+    git("-c", "user.name=wora-bot", "-c", "user.email=wora-bot@users.noreply.github.com",
+        "commit", "-m", "add image", "--", path)
+    git("push")
+    return f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{path}"
+
+
+def get_image(country, topic, history):
+    """ছবি না পেলে খালি; পোস্ট তবুও হবে"""
+    if not (PIXABAY_KEY and REPO):
+        return None
+    used = {h.get("image") for h in history}
+    word = PHOTO_WORDS.get(topic, "city")
+    try:
+        for query in (f"{country} {word}", country):
+            res = requests.get("https://pixabay.com/api/", timeout=25, params={
+                "key": PIXABAY_KEY, "q": query, "image_type": "photo",
+                "orientation": "horizontal", "safesearch": "true", "per_page": 50})
+            res.raise_for_status()
+            fresh = [h for h in res.json().get("hits", []) if h["id"] not in used]
+            if fresh:
+                hit = random.choice(fresh[:10])
+                img = requests.get(hit["webformatURL"], headers={"User-Agent": UA}, timeout=40)
+                img.raise_for_status()
+                link = save_to_repo(img.content, f"images/{hit['id']}.jpg")
+                return {"id": hit["id"], "url": link, "user": hit["user"], "page": hit["pageURL"]}
+    except Exception as e:  # বার্তায় key থাকতে পারে, তাই শুধু ধরন
+        print(f"⚠️ Image failed: {type(e).__name__}")
+    return None
+
+
+def image_html(img, title):
+    return (f'<p><img src="{html.escape(img["url"])}" alt="{html.escape(title)}" '
+            f'style="max-width:100%;height:auto"/></p>\n'
+            f'<p><small>Illustrative photo: <a href="{html.escape(img["page"])}" rel="nofollow noopener" '
+            f'target="_blank">{html.escape(img["user"])} / Pixabay</a></small></p>\n')
+
+
 # ================= Blogger =================
 def get_blogger_service():
     creds = Credentials(
@@ -294,6 +351,10 @@ def main():
             final_body += (f'\n<p>Source: <a href="{html.escape(url)}" rel="nofollow noopener" '
                            f'target="_blank">{html.escape(title)}</a></p>')
 
+            image = get_image(country, topic, history)
+            if image:
+                final_body = image_html(image, final_title) + final_body
+
             # ভিসার খবর সবসময় ড্রাফট, যাচাই করে প্রকাশ করবেন
             draft = PUBLISH_MODE != "live" or topic == "Visa Guide"
             try:
@@ -304,7 +365,8 @@ def main():
                 if errors >= 2:
                     sys.exit(1)
                 continue
-            history.append({"hash": get_hash(title), "title": title, "url": url, "date": today})
+            history.append({"hash": get_hash(title), "title": title, "url": url, "date": today,
+                            "image": image["id"] if image else None})
             save_history(history)
             published += 1
             if published < posts_to_make:
