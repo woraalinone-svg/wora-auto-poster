@@ -33,7 +33,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
-          PUBLISH_MODE: ${{ vars.PUBLISH_MODE }}
+          PUBLISH_MODE: live
         run: python bot.py
       - name: Save history
         if: always()
