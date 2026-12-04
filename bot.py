@@ -15,23 +15,18 @@ CLIENT_ID = os.environ.get("BLOGGER_CLIENT_ID")
 CLIENT_SECRET = os.environ.get("BLOGGER_CLIENT_SECRET")
 REFRESH_TOKEN = os.environ.get("BLOGGER_REFRESH_TOKEN")
 
-# মাল্টি-API কী (একটি ফেইল করলে পরেরটি কাজ করবে)
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
 
 HISTORY_FILE = "posted_history.json"
 
-# আপনার ব্লগের কোড অনুযায়ী দেশ ও টপিক লিস্ট
 COUNTRIES = [
     "USA", "UK", "Canada", "Australia", "Germany", "Japan", "South Korea", 
     "Saudi Arabia", "UAE", "Qatar", "Kuwait", "Oman", "Malaysia", "Singapore", 
     "Italy", "France", "Spain", "Sweden", "Norway", "New Zealand", "India", "Bangladesh"
 ]
 
-TOPICS = ["Visa Guide", "Jobs & Work", "Education", "Latest News", "Travel", "Economy"]
-
-# হাই-আরপিএম গ্লোবাল নিউজ ও ইনফরমেশন RSS ফিডস
 RSS_FEEDS = [
     {"url": "https://bbci.co.uk", "topic": "Latest News"},
     {"url": "https://cnbc.com", "topic": "Economy"},
@@ -41,15 +36,16 @@ RSS_FEEDS = [
     {"url": "https://aljazeera.com", "topic": "Latest News"}
 ]
 
-# ================= হেল্পার ফাংশন =================
 def load_history():
     if os.path.exists(HISTORY_FILE):
-        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
     return []
 
 def save_history(history):
-    # ফাইল যেন বেশি বড় না হয় তাই সর্বশেষ ১০০০ রেকর্ড রাখা হবে
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history[-1000:], f, indent=2)
 
@@ -61,28 +57,27 @@ def detect_country(text):
     for c in COUNTRIES:
         if c.lower() in text_lower:
             return c
-    if "united states" in text_lower or "american" in text_lower:
+    if "united states" in text_lower or "american" in text_lower or "us " in text_lower:
         return "USA"
-    if "united kingdom" in text_lower or "british" in text_lower:
+    if "united kingdom" in text_lower or "british" in text_lower or "britain" in text_lower:
         return "UK"
     if "emirates" in text_lower or "dubai" in text_lower:
         return "UAE"
-    return "USA" # ডিফল্ট হাই-আরপিএম দেশ
+    return "USA"
 
-# ================= মাল্টি-API এআই জেনারেটর (ফলব্যাকসহ) =================
 def generate_human_article(raw_title, raw_summary, country, topic):
     prompt = f"""
-    Write an engaging, informative, and deeply researched news/guide article based on this update:
+    Write an engaging, informative, and well-researched news/guide article based on this update:
     Headline: {raw_title}
     Details: {raw_summary}
     Target Country: {country}
     Category: {topic}
 
-    STRICT WRITING RULES (To bypass AI detectors and maximize AdSense RPM):
+    STRICT WRITING RULES:
     1. Write like a seasoned human journalist. Vary sentence lengths (mix short punchy sentences with longer descriptive ones).
     2. NEVER use typical AI buzzwords like: "delve", "tapestry", "testament", "crucial", "moreover", "furthermore", "in conclusion", "game-changer", "realm", "landscape".
-    3. Use active voice, natural transitions, and practical insights for international readers, expats, students, or travelers.
-    4. Format strictly in clean HTML using <h2>, <h3>, <p>, and <ul><li> tags. Do NOT include <html>, <body>, or markdown ```html tags.
+    3. Use active voice, natural transitions, and practical insights for global readers, expats, students, or travelers.
+    4. Format strictly in clean HTML using <h2>, <h3>, <p>, and <ul><li> tags. Do NOT include <html>, <body>, or markdown code blocks.
     5. First line MUST be a catchy, high-CTR SEO title wrapped in <TITLE>...</TITLE> tags.
     6. Length: 550 to 750 words.
     """
@@ -96,11 +91,11 @@ def generate_human_article(raw_title, raw_summary, country, topic):
                 print("✅ Generated using Gemini API")
                 return res.json()["candidates"][0]["content"]["parts"][0]["text"]
             else:
-                print(f"⚠️ Gemini API Error ({res.status_code}), switching to fallback...")
+                print(f"⚠️ Gemini Error ({res.status_code}): {res.text}, trying Groq...")
         except Exception as e:
-            print(f"⚠️ Gemini Exception: {e}, switching to fallback...")
+            print(f"⚠️ Gemini Exception: {e}, trying Groq...")
 
-    # ২. দ্বিতীয় চেষ্টা (ফলব্যাক ১): Groq API (Llama 3.3 70B)
+    # ২. দ্বিতীয় চেষ্টা: Groq API (Fallback 1)
     if GROQ_API_KEY:
         try:
             url = "https://groq.com"
@@ -112,14 +107,14 @@ def generate_human_article(raw_title, raw_summary, country, topic):
             }
             res = requests.post(url, headers=headers, json=payload, timeout=30)
             if res.status_code == 200:
-                print("✅ Generated using Groq API (Fallback 1)")
+                print("✅ Generated using Groq API")
                 return res.json()["choices"][0]["message"]["content"]
             else:
-                print(f"⚠️ Groq API Error ({res.status_code}), switching to fallback 2...")
+                print(f"⚠️ Groq Error ({res.status_code}), trying OpenRouter...")
         except Exception as e:
-            print(f"⚠️ Groq Exception: {e}, switching to fallback 2...")
+            print(f"⚠️ Groq Exception: {e}, trying OpenRouter...")
 
-    # ৩. তৃতীয় চেষ্টা (ফলব্যাক ২): OpenRouter API
+    # ৩. তৃতীয় চেষ্টা: OpenRouter API (Fallback 2)
     if OPENROUTER_API_KEY:
         try:
             url = "https://openrouter.ai"
@@ -130,14 +125,13 @@ def generate_human_article(raw_title, raw_summary, country, topic):
             }
             res = requests.post(url, headers=headers, json=payload, timeout=30)
             if res.status_code == 200:
-                print("✅ Generated using OpenRouter API (Fallback 2)")
+                print("✅ Generated using OpenRouter API")
                 return res.json()["choices"][0]["message"]["content"]
         except Exception as e:
             print(f"❌ OpenRouter Exception: {e}")
 
     return None
 
-# ================= ব্লগারে পাবলিশ ফাংশন =================
 def get_blogger_service():
     creds = Credentials(
         token=None,
@@ -154,18 +148,17 @@ def publish_to_blogger(service, title, content, labels):
         "blog": {"id": BLOG_ID},
         "title": title,
         "content": content,
-        "labels": labels # যেমন: ["USA", "Visa Guide"]
+        "labels": labels
     }
     post = service.posts().insert(blogId=BLOG_ID, body=body, isDraft=False).execute()
-    print(f"🚀 Published: {title} | Labels: {labels} | URL: {post.get('url')}")
+    print(f"🚀 Published: {title} | Labels: {labels}")
 
-# ================= মেইন এক্সিকিউশন =================
 def main():
     history = load_history()
     service = get_blogger_service()
     
-    # প্রতি রানে র‍্যান্ডমলি ২ থেকে ৩টি পোস্ট করবে (দিনে ৬ বার রান হলে ১৫-১৮টি পোস্ট হবে)
-    posts_to_make = random.choice([2, 3, 2, 3, 4]) 
+    # প্রতি রানে র‍্যান্ডমলি ২ থেকে ৪টি পোস্ট করবে (দিনে ৬ বার রান হলে ১৫-২০টি পোস্ট হবে)
+    posts_to_make = random.choice([2, 3, 3, 4]) 
     print(f"🎯 Target posts for this run: {posts_to_make}")
 
     random.shuffle(RSS_FEEDS)
@@ -188,7 +181,6 @@ def main():
             country = detect_country(entry.title + " " + summary)
             topic = feed_info["topic"]
 
-            # কন্টেন্টে যদি জবস বা ইকোনমি সংক্রান্ত শব্দ থাকে তবে টপিক আপডেট
             lower_text = (entry.title + " " + summary).lower()
             if any(w in lower_text for w in ["job", "hiring", "work permit", "salary", "worker"]):
                 topic = "Jobs & Work"
@@ -199,7 +191,6 @@ def main():
             if not raw_output:
                 continue
 
-            # টাইটেল ও বডি আলাদা করা
             if "<TITLE>" in raw_output and "</TITLE>" in raw_output:
                 final_title = raw_output.split("<TITLE>")[1].split("</TITLE>")[0].strip()
                 final_body = raw_output.split("</TITLE>")[1].strip()
@@ -207,7 +198,6 @@ def main():
                 final_title = entry.title
                 final_body = raw_output
 
-            # আপনার ব্লগের কোড অনুযায়ী লেবেল সেট করা (Country এবং Topic)
             labels = [country, topic]
 
             try:
@@ -216,10 +206,8 @@ def main():
                 save_history(history)
                 published_count += 1
                 
-                # মানুষের মতো আচরণ করতে দুই পোস্টের মাঝে র‍্যান্ডম বিরতি (৩০-৯০ সেকেন্ড)
                 if published_count < posts_to_make:
-                    sleep_time = random.randint(30, 90)
-                    print(f"⏳ Waiting {sleep_time} seconds before next post...")
+                    sleep_time = random.randint(25, 60)
                     time.sleep(sleep_time)
             except Exception as e:
                 print(f"❌ Blogger Publish Error: {e}")
