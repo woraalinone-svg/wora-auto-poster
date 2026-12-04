@@ -27,6 +27,7 @@ COUNTRIES = [
     "Italy", "France", "Spain", "Sweden", "Norway", "New Zealand", "India", "Bangladesh"
 ]
 
+# পূর্ণাঙ্গ XML RSS ফিড পাথ
 RSS_FEEDS = [
     {"url": "https://bbci.co.uk", "topic": "Latest News"},
     {"url": "https://cnbc.com", "topic": "Economy"},
@@ -82,11 +83,16 @@ def generate_human_article(raw_title, raw_summary, country, topic):
     6. Length: 550 to 750 words.
     """
 
-    # ১. প্রথম চেষ্টা: Google Gemini API
+    # ১. Google Gemini API (পূর্ণাঙ্গ এন্ডপয়েন্ট)
     if GEMINI_API_KEY:
         try:
-            url = f"https://googleapis.com{GEMINI_API_KEY}"
-            res = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
+            gemini_url = "https://googleapis.com"
+            res = requests.post(
+                gemini_url,
+                params={"key": GEMINI_API_KEY},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=35
+            )
             if res.status_code == 200:
                 print("✅ Generated using Gemini API")
                 return res.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -95,17 +101,17 @@ def generate_human_article(raw_title, raw_summary, country, topic):
         except Exception as e:
             print(f"⚠️ Gemini Exception: {e}, trying Groq...")
 
-    # ২. দ্বিতীয় চেষ্টা: Groq API (Fallback 1)
+    # ২. Groq API (Fallback 1 - পূর্ণাঙ্গ এন্ডপয়েন্ট)
     if GROQ_API_KEY:
         try:
-            url = "https://groq.com"
+            groq_url = "https://groq.com"
             headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
             payload = {
                 "model": "llama-3.3-70b-versatile",
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.8
             }
-            res = requests.post(url, headers=headers, json=payload, timeout=30)
+            res = requests.post(groq_url, headers=headers, json=payload, timeout=35)
             if res.status_code == 200:
                 print("✅ Generated using Groq API")
                 return res.json()["choices"][0]["message"]["content"]
@@ -114,19 +120,21 @@ def generate_human_article(raw_title, raw_summary, country, topic):
         except Exception as e:
             print(f"⚠️ Groq Exception: {e}, trying OpenRouter...")
 
-    # ৩. তৃতীয় চেষ্টা: OpenRouter API (Fallback 2)
+    # ৩. OpenRouter API (Fallback 2 - পূর্ণাঙ্গ এন্ডপয়েন্ট)
     if OPENROUTER_API_KEY:
         try:
-            url = "https://openrouter.ai"
+            or_url = "https://openrouter.ai"
             headers = {"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"}
             payload = {
                 "model": "meta-llama/llama-3.1-8b-instruct:free",
                 "messages": [{"role": "user", "content": prompt}]
             }
-            res = requests.post(url, headers=headers, json=payload, timeout=30)
+            res = requests.post(or_url, headers=headers, json=payload, timeout=35)
             if res.status_code == 200:
                 print("✅ Generated using OpenRouter API")
                 return res.json()["choices"][0]["message"]["content"]
+            else:
+                print(f"❌ OpenRouter Error ({res.status_code}): {res.text}")
         except Exception as e:
             print(f"❌ OpenRouter Exception: {e}")
 
@@ -157,7 +165,6 @@ def main():
     history = load_history()
     service = get_blogger_service()
     
-    # প্রতি রানে র‍্যান্ডমলি ২ থেকে ৪টি পোস্ট করবে (দিনে ৬ বার রান হলে ১৫-২০টি পোস্ট হবে)
     posts_to_make = random.choice([2, 3, 3, 4]) 
     print(f"🎯 Target posts for this run: {posts_to_make}")
 
@@ -168,7 +175,10 @@ def main():
         if published_count >= posts_to_make:
             break
             
+        print(f"📡 Fetching feed: {feed_info['url']}")
         feed = feedparser.parse(feed_info["url"])
+        print(f"📰 Found {len(feed.entries)} entries")
+
         for entry in feed.entries[:6]:
             if published_count >= posts_to_make:
                 break
