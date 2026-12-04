@@ -31,7 +31,7 @@ REPO = os.environ.get("GITHUB_REPOSITORY")      # GitHub নিজে দেয�
 BRANCH = os.environ.get("GITHUB_REF_NAME") or "main"
 
 # "live" না দিলে সব পোস্ট ড্রাফট হবে
-PUBLISH_MODE = os.environ.get("PUBLISH_MODE") or "draft"
+     draft = PUBLISH_MODE != "live"
 
 HISTORY_FILE = "posted_history.json"
 UA = "Mozilla/5.0 (compatible; WORA-bot/1.0)"
