@@ -1,0 +1,47 @@
+name: WORA Global Auto Blogger
+
+on:
+  schedule:
+    - cron: '15 02 * * *'
+    - cron: '40 06 * * *'
+    - cron: '10 10 * * *'
+    - cron: '35 13 * * *'
+    - cron: '20 17 * * *'
+    - cron: '50 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run WORA Automation Bot
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python bot.py
+
+      - name: Commit updated post history
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "WORA Bot"
+          git add posted_history.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update posted history" && git push)
