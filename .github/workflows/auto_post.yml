@@ -32,6 +32,7 @@ jobs:
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_KEY_2 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
           PUBLISH_MODE: ${{ vars.PUBLISH_MODE }}
         run: python bot.py
       - name: Save history
