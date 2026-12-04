@@ -30,8 +30,8 @@ PIXABAY_KEY = os.environ.get("PIXABAY_KEY")
 REPO = os.environ.get("GITHUB_REPOSITORY")      # GitHub নিজে দেয়
 BRANCH = os.environ.get("GITHUB_REF_NAME") or "main"
 
-# "live" না দিলে সব পোস্ট ড্রাফট হবে
-     draft = PUBLISH_MODE != "live"
+# ডিফল্ট লাইভ; সব ড্রাফট করতে চাইলে PUBLISH_MODE = "draft" দিন
+PUBLISH_MODE = os.environ.get("PUBLISH_MODE") or "live"
 
 HISTORY_FILE = "posted_history.json"
 UA = "Mozilla/5.0 (compatible; WORA-bot/1.0)"
@@ -355,8 +355,7 @@ def main():
             if image:
                 final_body = image_html(image, final_title) + final_body
 
-            # ভিসার খবর সবসময় ড্রাফট, যাচাই করে প্রকাশ করবেন
-            draft = PUBLISH_MODE != "live" or topic == "Visa Guide"
+            draft = PUBLISH_MODE.strip().lower() == "draft"
             try:
                 publish_to_blogger(service, final_title, final_body, [country, topic], draft)
             except Exception as e:
