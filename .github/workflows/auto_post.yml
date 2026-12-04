@@ -1,47 +1,45 @@
-name: WORA Global Auto Blogger
+name: WORA Auto Post
 
 on:
   schedule:
-    - cron: '15 02 * * *'
-    - cron: '40 06 * * *'
-    - cron: '10 10 * * *'
-    - cron: '35 13 * * *'
-    - cron: '20 17 * * *'
-    - cron: '50 21 * * *'
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: wora-post
+  cancel-in-progress: false
+
 jobs:
-  run-bot:
+  post:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Run WORA Automation Bot
+          python-version: "3.12"
+      - run: pip install feedparser requests beautifulsoup4 google-auth google-api-python-client
+      - name: Run bot
         env:
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
-          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
-          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
-          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOG_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_KEY_2 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PUBLISH_MODE: ${{ vars.PUBLISH_MODE }}
         run: python bot.py
-
-      - name: Commit updated post history
+      - name: Save history
+        if: always()
         run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "WORA Bot"
-          git add posted_history.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update posted history" && git push)
+          if [ -f posted_history.json ]; then
+            git config user.name "wora-bot"
+            git config user.email "wora-bot@users.noreply.github.com"
+            git add posted_history.json
+            git diff --cached --quiet || (git commit -m "history update" && git pull --rebase && git push)
+          fi
