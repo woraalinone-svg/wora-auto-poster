@@ -1,0 +1,48 @@
+name: WORA Global Auto Blogger
+
+on:
+  schedule:
+    # হাই-আরপিএম গ্লোবাল টাইম জোন (UTC সময় অনুযায়ী):
+    - cron: '15 02 * * *' # এশিয়া ও মধ্যপ্রাচ্য সকাল (08:15 AM BST)
+    - cron: '40 06 * * *' # ইউরোপ ও ইউকে সকাল (12:40 PM BST)
+    - cron: '10 10 * * *' # মধ্যপ্রাচ্য দুপুর ও ইউরোপ পিক আওয়ার (04:10 PM BST)
+    - cron: '35 13 * * *' # USA ইস্ট কোস্ট সকাল ও UK বিকেল (07:35 PM BST)
+    - cron: '20 17 * * *' # USA দুপুর ও ইউরোপ রাত - সর্বোচ্চ RPM সময় (11:20 PM BST)
+    - cron: '50 21 * * *' # USA সন্ধ্যা ও কানাডা পিক আওয়ার (03:50 AM BST)
+  workflow_dispatch: # ম্যানুয়ালি টেস্ট করার বাটন
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run WORA Automation Bot
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python bot.py
+
+      - name: Commit updated post history
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "WORA Bot"
+          git add posted_history.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update posted history" && git push)
